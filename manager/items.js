@@ -18,10 +18,16 @@ export async function openPrivate(url) {
   }
 }
 
-export async function openItem(item) {
+// 记录「最近打开」，原网页与网页播放器共用
+export async function markOpened(item) {
+  if (!item) return;
   const opened = { ...item, lastOpenedAt: Date.now() };
   await keep(state.items.map((entry) => (entry.id === item.id ? opened : entry)));
   render();
+}
+
+export async function openItem(item) {
+  await markOpened(item);
   await openPrivate(item.url);
 }
 

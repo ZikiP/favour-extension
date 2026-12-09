@@ -7,6 +7,7 @@ import { readSyncTargets } from './shared/sync-targets.js';
 import { buildSyncBody, probeTargets, pushToTargets, retryDelayMinutes } from './background/phone-sync.js';
 import { enrichActressAvatars } from './background/actress-avatars.js';
 import { setupBackupSchedule } from './background/backup-schedule.js';
+import { isDirectStream, playbackConfigOf, resolveStreamFromHtml, ruleForUrl } from './shared/stream-resolve.js';
 
 const MANAGER_PATH = 'manager/manager.html';
 const NOTIFICATION_ID = 'favour-saved';
@@ -26,7 +27,7 @@ async function getParserRules() {
       rule &&
       typeof rule.id === 'string' &&
       Array.isArray(rule.matches) &&
-      Array.isArray(rule.fields),
+      (Array.isArray(rule.fields) || !!rule.playback),
   );
 }
 
@@ -404,8 +405,56 @@ async function openPrivate(url) {
   }
 }
 
+// 网页播放器用：把收藏的原网页地址解析成可播放的 m3u8。
+// 页面 HTML 和媒体分片都从扩展发起，才能带站点 Cookie/Referer；普通网页直接 fetch 会被 CORS 拦掉。
+async function resolveForPlayer(rawUrl) {
+  const pageUrl = String(rawUrl || '').trim();
+  if (!isWebUrl(pageUrl)) throw new Error('收藏地址不是有效的 http(s) 页面');
+
+  if (isDirectStream(pageUrl)) {
+    return {
+      pageUrl,
+      masterUrl: pageUrl,
+      referer: '',
+      userAgent: '',
+      title: '',
+      ruleId: 'direct',
+      sprite: null,
+      spriteUrlTemplate: '',
+    };
+  }
+
+  const rules = await getParserRules();
+  const config = playbackConfigOf(ruleForUrl(rules, pageUrl));
+  let response;
+  try {
+    response = await fetch(pageUrl, {
+      headers: {
+        'User-Agent': config.userAgent,
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      },
+      redirect: 'follow',
+      credentials: 'include',
+    });
+  } catch (error) {
+    throw new Error(`请求页面失败：${error && error.message ? error.message : '网络错误'}`);
+  }
+  if (!response.ok) throw new Error(`页面返回 HTTP ${response.status}，可能需要先在浏览器里通过站点校验`);
+  const html = await response.text();
+  return resolveStreamFromHtml(response.url || pageUrl, html, rules);
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message) return undefined;
+  if (message.type === 'favour.resolve-stream') {
+    resolveForPlayer(message.url)
+      .then((result) => sendResponse({ ok: true, result }))
+      .catch((error) =>
+        sendResponse({ ok: false, error: error && error.message ? error.message : '解析失败' }),
+      );
+    return true;
+  }
   if (message.type === 'favour.parse-url') {
     parseUrl(message.url)
       .then((result) => sendResponse(result))

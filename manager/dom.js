@@ -139,6 +139,7 @@ export const els = {
   detailGenres: $('#detailGenres'),
   detailError: $('#detailError'),
   detailNote: $('#detailNote'),
+  detailPlay: $('#detailPlay'),
   detailOpen: $('#detailOpen'),
   detailCopy: $('#detailCopy'),
   detailEdit: $('#detailEdit'),

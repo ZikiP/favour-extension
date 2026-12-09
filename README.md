@@ -16,6 +16,7 @@
 - **解析规则**：规则是纯 JSON，可为不同站点分别配置；同一个字段支持多条来源按顺序回退
 - **重新刮削**：对已有条目重新跑一遍解析，补齐缺失字段
 - **自动备份**：可指定本地文件夹，每天自动导出一次，失败 15 分钟后重试
+- **网页播放**：详情面板与卡片上的「播放」用扩展自带的播放器起播，传原网页地址自行解析 HLS；支持本地字幕、时间偏移与样式、雪碧图预览（见下方「网页播放」）
 - **可选同步**：把整份收藏推送到自建服务，供移动端读取（见下方「同步」）
 
 ## 安装
@@ -172,6 +173,39 @@
 - 自测：`node tools/test-guard.mjs`
 
 `label` 类型支持多语言标签并存，站点改版时通常只需要补一条 `labels`。
+
+## 网页播放
+
+管理页详情面板现在有两个入口：「前往原网页」保持原来的隐私标签页行为；「播放」在扩展自己的标签页里打开播放器。卡片上的播放按钮同样直接起播，点封面/标题仍是打开详情。多版本作品按详情里当前选中的版本播放，卡片按钮按字幕版 > 无码 > 默认的优先级选版。
+
+播放器只接收收藏的**原网页地址**，解析出 HLS 地址后播放。解析规则写在站点 JSON 的 `playback` 段：
+
+```json
+{
+  "playback": {
+    "sourcePatterns": ["([A-Za-z0-9.-]+\\.[A-Za-z]{2,})[^0-9a-fA-F]{0,4}([0-9a-fA-F-]{32,36})[^0-9a-fA-F]{0,4}playlist\\.m3u8"],
+    "hostGroup": 1,
+    "uuidGroup": 2,
+    "masterUrlTemplate": "https://{host}/{uuid}/playlist.m3u8",
+    "refererMode": "page-origin",
+    "sprite": {
+      "enabled": true,
+      "anchor": "pic_num",
+      "window": 700,
+      "frameCountKey": "pic_num",
+      "widthKey": "width",
+      "heightKey": "height",
+      "colsKey": "col",
+      "rowsKey": "row",
+      "urlTemplate": "https://{host}/{uuid}/seek/_{sheet}.jpg"
+    }
+  }
+}
+```
+
+没写 `playback` 时内置一条通用兜底规则（`host + UUID + playlist.m3u8/seek`），和安卓播放器默认规则一致。`refererMode` 支持 `page-origin`（默认）、`page-url`、`none`；拉流会带收藏页地址作 Referer，避免 CDN 防盗链 403。
+
+播放器支持播放/暂停、进度拖动、音量、倍速、全屏、画中画、本地字幕（srt/vtt/ass/ssa，可设偏移、字号、颜色、背景、位置、加粗）和雪碧图拖拽预览。hls.js 随扩展一起打包，不依赖外网；字幕只存在本机。
 
 ## 同步（可选）
 

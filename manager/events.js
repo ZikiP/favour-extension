@@ -17,7 +17,7 @@ import {
 } from './sync.js';
 import { applyImport, exportBackup, importBackup } from './backup.js';
 import { backupNow, chooseBackupFolder, clearBackupFolder, openBackupDialog } from './backup-settings.js';
-import { closeDetail, detailCopyItem, detailEditItem, detailOpenItem, detailRelocateItem, detailRescanItem, handleDetailKey } from './detail.js';
+import { closeDetail, detailCopyItem, detailEditItem, detailOpenItem, detailPlayItem, detailRelocateItem, detailRescanItem, handleDetailKey } from './detail.js';
 import { openScrapeDialog, scrapeSelected, startScrapeAll } from './scrape.js';
 import { handleBlocked, onAddCurrent } from './actions.js';
 import { openRandom } from './items.js';
@@ -257,6 +257,7 @@ export function bindEvents() {
     if (event.target === els.detailDialog) closeDetail();
   });
   els.detailDialog.addEventListener('close', closeDetail);
+  els.detailPlay.addEventListener('click', detailPlayItem);
   els.detailOpen.addEventListener('click', detailOpenItem);
   els.detailCopy.addEventListener('click', detailCopyItem);
   els.detailEdit.addEventListener('click', detailEditItem);

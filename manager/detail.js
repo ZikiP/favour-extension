@@ -3,6 +3,7 @@ import { groupOfItem } from './groups.js';
 import { actressNames, relatedItems } from './selectors.js';
 import { extraValue, genresOf, previewUrl } from './meta.js';
 import { copyUrl, openItem, openRelocate, searchUrlFor } from './items.js';
+import { launchPlayer } from './player.js';
 import { openEditor } from './editor.js';
 import { rescanItem } from './scrape.js';
 import { versionOf } from '../shared/versions.js';
@@ -64,6 +65,12 @@ export function detailOpenItem() {
   const item = current;
   closeDetail();
   if (item) openItem(item);
+}
+
+export function detailPlayItem() {
+  const item = current;
+  closeDetail();
+  if (item) launchPlayer(item);
 }
 
 export function detailEditItem() {
@@ -140,9 +147,9 @@ function renderDetail(item, group = currentGroup) {
   renderGenres(item);
   renderRelated(item);
   els.detailRelocate.hidden = !searchUrlFor(item);
-  els.detailOpen.title = group && group.versions.length > 1
-    ? `在隐私页打开（${versionOf(item).label}）`
-    : '';
+  const versionHint = group && group.versions.length > 1 ? `（${versionOf(item).label}）` : '';
+  els.detailPlay.title = `播放${versionHint}`;
+  els.detailOpen.title = `前往原网页${versionHint}`;
 }
 
 // 版本选择：多版本时列出全部，标出快捷播放会选中的那一版

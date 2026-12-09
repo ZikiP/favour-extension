@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Favour · 播放</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <div class="stage" id="stage">
+    <video id="video" playsinline></video>
+    <div class="poster" id="poster"><img id="posterImg" alt="" referrerpolicy="no-referrer"></div>
+    <div class="status" id="status">正在解析页面…</div>
+
+    <header class="topbar" id="topbar">
+      <button type="button" class="icon-btn" id="backBtn" title="返回收藏管理页" aria-label="返回">‹</button>
+      <div class="titles">
+        <strong id="title">Favour Player</strong>
+        <span id="versionLabel"></span>
+      </div>
+      <button type="button" class="text-btn" id="topSubBtn">字幕</button>
+      <button type="button" class="icon-btn" id="closeBtn" title="关闭播放器" aria-label="关闭">×</button>
+    </header>
+
+    <button type="button" class="center-play" id="centerPlay" aria-label="播放或暂停">▶</button>
+    <div class="sprite" id="sprite" hidden>
+      <canvas id="spriteCanvas" width="176" height="99"></canvas>
+      <span id="spriteTime">00:00</span>
+    </div>
+    <div class="subtitle-overlay" id="subtitleOverlay" hidden></div>
+
+    <div class="controls" id="controls">
+      <div class="seek" id="seek" title="点击或拖动跳转">
+        <div class="seek-buffered" id="buffered"></div>
+        <div class="seek-played" id="played"></div>
+        <div class="seek-thumb" id="seekThumb"></div>
+      </div>
+      <div class="control-row">
+        <button type="button" class="icon-btn" id="playBtn" title="播放/暂停（空格）">▶</button>
+        <button type="button" class="text-btn" id="back10" title="后退 10 秒">−10s</button>
+        <button type="button" class="text-btn" id="forward10" title="前进 10 秒">+10s</button>
+        <span class="time" id="time">00:00 / 00:00</span>
+        <span class="grow"></span>
+        <input type="range" id="volume" min="0" max="1" step="0.05" value="1" title="音量" aria-label="音量">
+        <button type="button" class="text-btn" id="speedBtn" title="切换倍速">1.0×</button>
+        <button type="button" class="text-btn" id="subBtn" title="字幕设置">字幕</button>
+        <button type="button" class="text-btn" id="pipBtn" title="画中画">画中画</button>
+        <button type="button" class="icon-btn" id="fullBtn" title="全屏">⛶</button>
+      </div>
+    </div>
+
+    <div class="panel" id="subtitlePanel" hidden>
+      <div class="panel-head">
+        <strong>字幕</strong>
+        <button type="button" class="icon-btn" id="subClose" aria-label="关闭">×</button>
+      </div>
+      <label class="panel-row">
+        <span>字幕文件</span>
+        <input type="file" id="subFile" accept=".srt,.vtt,.ass,.ssa,text/plain">
+      </label>
+      <p class="panel-note" id="subStatus">支持 srt / vtt / ass / ssa，自动识别 UTF-8 / GBK / UTF-16</p>
+      <div class="panel-row">
+        <span>时间偏移</span>
+        <div class="stepper">
+          <button type="button" data-offset="-0.5">−0.5s</button>
+          <button type="button" data-offset="-0.1">−0.1s</button>
+          <b id="offsetLabel">0.0s</b>
+          <button type="button" data-offset="0.1">+0.1s</button>
+          <button type="button" data-offset="0.5">+0.5s</button>
+        </div>
+      </div>
+      <label class="panel-row"><span>字号</span><input type="range" id="subSize" min="12" max="48" step="1" value="24"></label>
+      <label class="panel-row"><span>颜色</span><input type="color" id="subColor" value="#ffffff"></label>
+      <label class="panel-row"><span>背景</span><input type="color" id="subBg" value="#000000"></label>
+      <label class="panel-row"><span>不透明度</span><input type="range" id="subAlpha" min="0" max="0.9" step="0.05" value="0.55"></label>
+      <label class="panel-row"><span>位置</span><input type="range" id="subPos" min="2" max="60" step="1" value="12"></label>
+      <label class="panel-row"><span>加粗</span><input type="checkbox" id="subBold"></label>
+      <div class="panel-actions">
+        <button type="button" class="text-btn" id="subClear">清除字幕</button>
+        <button type="button" class="text-btn primary" id="subDone">完成</button>
+      </div>
+    </div>
+
+    <div class="error" id="error" hidden>
+      <strong>播放失败</strong>
+      <pre id="errorText"></pre>
+      <div class="error-actions">
+        <button type="button" class="text-btn" id="copyError">复制诊断</button>
+        <button type="button" class="text-btn" id="retryBtn">重试</button>
+        <button type="button" class="text-btn" id="errorOpen">前往原网页</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared/hls.min.js"></script>
+  <script type="module" src="player.js"></script>
+</body>
+</html>

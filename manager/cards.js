@@ -8,7 +8,8 @@ import { openEditor } from './editor.js';
 import { openDetail } from './detail.js';
 import { onAddCurrent } from './actions.js';
 import { openSettings } from './dialogs.js';
-import { openGroup, removeGroup, toggleFavoriteGroup, toggleWatchedGroup } from './items.js';
+import { removeGroup, toggleFavoriteGroup, toggleWatchedGroup } from './items.js';
+import { launchPlayer } from './player.js';
 import { setActressOrder, toggleActressFavorite } from './actresses.js';
 import { toggleSelected } from './list-tools.js';
 import { render, renderMain, openActress, setView } from './views.js';
@@ -217,7 +218,7 @@ function renderCard(group) {
     ? `播放 ${group.title || item.url}（${preferredLabel}）`
     : `播放 ${group.title || item.url}`);
   play.innerHTML = ICON.play;
-  play.addEventListener('click', () => openGroup(group));
+  play.addEventListener('click', () => launchPlayer(item));
   coverBox.append(play);
 
   const favorite = el('button', 'card-fav' + (group.favorite ? ' is-fav' : ''));
