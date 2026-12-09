@@ -89,6 +89,7 @@ const state = {
   busy: false,
   ignoreVideoError: false,
   workKey: '',
+  mediaOrigin: '',
   highlight: 0,
   highlightStamp: 0,
   toastTimer: 0,
@@ -274,6 +275,23 @@ async function start() {
 
     const resolved = response.result;
     state.resolved = resolved;
+    state.mediaOrigin = originPatternOf(resolved.masterUrl);
+
+    // 拉流域名和页面域名通常不是同一个（如 c.surrit.com vs missav.live）。
+    // 扩展页 fetch 跨域资源同样要 host permission，缺权限时 hls.js 只会报 manifestLoadError。
+    if (chrome.permissions && state.mediaOrigin) {
+      let granted = false;
+      try {
+        granted = await chrome.permissions.contains({ origins: [state.mediaOrigin] });
+      } catch {
+        granted = false;
+      }
+      if (!granted) {
+        const host = state.mediaOrigin.replace('/*', '').replace(/^https?:\/\//, '');
+        throw new Error(`还需要允许访问播放域名 ${host}。点错误面板的「授权并重试」即可。`);
+      }
+    }
+
     els.title.textContent = resolved.title || state.item.title || new URL(state.item.url).host;
     els.versionLabel.textContent = versionOf(state.item).label || '';
     if (state.item.cover) els.posterImg.src = state.item.cover;
@@ -297,8 +315,12 @@ async function start() {
       });
       hls.on(window.Hls.Events.ERROR, (_event, data) => {
         if (!data || !data.fatal) return;
-        const code = data.response && data.response.code ? ` HTTP ${data.response.code}` : '';
-        showError(new Error(`播放出错：${data.details || '未知错误'}${code}`));
+        const extra = [];
+        if (data.response && data.response.code) extra.push(`HTTP ${data.response.code}`);
+        if (data.response && data.response.text) extra.push(data.response.text);
+        const network = data.networkDetails || data.error || data.err;
+        if (network && (network.message || network.text)) extra.push(network.message || network.text);
+        showError(new Error(`播放出错：${data.details || '未知错误'}${extra.length ? ` · ${extra.join(' · ')}` : ''}`));
       });
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         els.video.play().catch(() => {});
@@ -503,16 +525,16 @@ function bind() {
   }
 
   els.authRetryBtn.addEventListener('click', async () => {
-    if (!state.item) return;
-    const origin = originPatternOf(state.item.url);
-    if (!origin || !chrome.permissions) {
+    if (!state.item || !chrome.permissions) return;
+    const origins = [originPatternOf(state.item.url), state.mediaOrigin].filter(Boolean);
+    if (!origins.length) {
       showToast('当前页面无法申请站点权限');
       return;
     }
     try {
-      const granted = await chrome.permissions.request({ origins: [origin] });
+      const granted = await chrome.permissions.request({ origins: [...new Set(origins)] });
       if (!granted) {
-        showToast('未获得站点权限，解析无法继续');
+        showToast('未获得所需权限，播放无法继续');
         return;
       }
       start();
