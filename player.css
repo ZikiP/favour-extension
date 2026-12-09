@@ -60,7 +60,8 @@ video {
 }
 
 .poster[hidden], .status[hidden], .controls[hidden], .topbar[hidden],
-.error[hidden], .panel[hidden], .sprite[hidden], .subtitle-overlay[hidden] { display: none !important; }
+.error[hidden], .panel[hidden], .sprite[hidden], .subtitle-overlay[hidden],
+.toast[hidden], .settings-drawer[hidden], .seek-highlight[hidden] { display: none !important; }
 
 .status {
   position: absolute;
@@ -276,6 +277,62 @@ video {
 
 .stage.idle .controls, .stage.idle .topbar, .stage.idle .center-play { opacity: 0; pointer-events: none; }
 .stage.idle { cursor: none; }
+
+.toast {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.seek-highlight {
+  position: absolute;
+  top: 3px;
+  width: 4px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--amber);
+  transform: translateX(-50%);
+  cursor: pointer;
+  z-index: 2;
+}
+
+.highlight-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--amber); }
+.highlight-btn svg { width: 16px; height: 16px; }
+.highlight-btn.has-highlight { background: var(--amber-soft); }
+
+.settings-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 100vw);
+  padding: 20px;
+  border-left: 1px solid var(--line);
+  background: rgba(14, 16, 20, 0.97);
+  z-index: 9;
+  overflow: auto;
+}
+
+.settings-section h3 { margin: 4px 0 8px; font-size: 13px; font-weight: 500; }
+.highlight-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-md);
+  font-size: 13px;
+}
 
 @media (max-width: 620px) {
   .topbar { padding: 12px 14px 40px; }

@@ -1,7 +1,8 @@
 import { createRefererLoader } from './player-loader.js';
 import { loadSubtitleFile, cueAt } from './player-subtitles.js';
 import { createSpritePreview, formatTime } from './player-sprite.js';
-import { versionOf } from './shared/versions.js';
+import { versionOf, workKeyOf } from './shared/versions.js';
+import { getHighlight, setHighlight, deleteHighlight } from './player-highlights.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -14,6 +15,11 @@ const els = {
   versionLabel: $('versionLabel'),
   backBtn: $('backBtn'),
   closeBtn: $('closeBtn'),
+  settingsBtn: $('settingsBtn'),
+  settingsDrawer: $('settingsDrawer'),
+  settingsClose: $('settingsClose'),
+  settingsHighlightTime: $('settingsHighlightTime'),
+  highlightDelete: $('highlightDelete'),
   topSubBtn: $('topSubBtn'),
   centerPlay: $('centerPlay'),
   controls: $('controls'),
@@ -26,6 +32,10 @@ const els = {
   buffered: $('buffered'),
   played: $('played'),
   seekThumb: $('seekThumb'),
+  seekHighlight: $('seekHighlight'),
+  highlightBtn: $('highlightBtn'),
+  highlightTime: $('highlightTime'),
+  toast: $('toast'),
   volume: $('volume'),
   speedBtn: $('speedBtn'),
   subBtn: $('subBtn'),
@@ -70,11 +80,73 @@ const state = {
   idleTimer: 0,
   busy: false,
   ignoreVideoError: false,
+  workKey: '',
+  highlight: 0,
+  toastTimer: 0,
 };
 
 function setStatus(text) {
   els.status.textContent = text || '';
   els.status.hidden = !text;
+}
+
+function showToast(text) {
+  els.toast.textContent = text;
+  els.toast.hidden = false;
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { els.toast.hidden = true; }, 2200);
+}
+
+function updateHighlightUI() {
+  const has = state.highlight > 0;
+  const label = has ? formatTime(state.highlight) : '记录';
+  els.highlightTime.textContent = label;
+  els.highlightBtn.title = has ? `跳转到高光 ${label}` : '把当前位置记为高光';
+  els.highlightBtn.classList.toggle('has-highlight', has);
+  els.settingsHighlightTime.textContent = has ? label : '未记录';
+  els.highlightDelete.hidden = !has;
+
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  els.seekHighlight.hidden = !has || !duration;
+  if (has && duration) {
+    els.seekHighlight.style.left = `${Math.min(1, state.highlight / duration) * 100}%`;
+    els.seekHighlight.title = `高光 ${label}`;
+  }
+}
+
+async function loadHighlight() {
+  state.highlight = await getHighlight(state.workKey);
+  updateHighlightUI();
+}
+
+function jumpToHighlight() {
+  if (!(state.highlight > 0)) return;
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  els.video.currentTime = duration && state.highlight > duration ? duration : state.highlight;
+  els.video.play().catch(() => {});
+  wake();
+}
+
+async function toggleHighlight() {
+  if (!state.workKey) return;
+  if (state.highlight > 0) {
+    jumpToHighlight();
+    showToast(`已跳转高光 ${formatTime(state.highlight)}`);
+    return;
+  }
+  const at = els.video.currentTime || 0;
+  if (!(at > 0)) {
+    showToast('先播放到想记的位置');
+    return;
+  }
+  state.highlight = await setHighlight(state.workKey, at);
+  updateHighlightUI();
+  showToast(`已记录高光 ${formatTime(state.highlight)}`);
+}
+
+function openSettings(open) {
+  els.settingsDrawer.hidden = !open;
+  wake();
 }
 
 function hideError() {
@@ -118,6 +190,7 @@ function updateTime() {
     els.buffered.style.width = `${Math.min(1, end / duration) * 100}%`;
   }
   renderSubtitle();
+  updateHighlightUI();
 }
 
 function renderSubtitle() {
@@ -318,6 +391,10 @@ function bind() {
   els.seek.addEventListener('pointerleave', () => {
     if (!state.dragging && state.sprite) state.sprite.hide();
   });
+  els.seekHighlight.addEventListener('pointerdown', (event) => {
+    event.stopPropagation();
+    jumpToHighlight();
+  });
 
   els.volume.addEventListener('input', () => {
     els.video.volume = Number(els.volume.value);
@@ -340,6 +417,19 @@ function bind() {
   els.pipBtn.addEventListener('click', () => {
     if (document.pictureInPictureElement) document.exitPictureInPicture();
     else if (els.video.requestPictureInPicture) els.video.requestPictureInPicture().catch(() => {});
+  });
+
+  els.highlightBtn.addEventListener('click', toggleHighlight);
+  els.settingsBtn.addEventListener('click', () => openSettings(true));
+  els.settingsClose.addEventListener('click', () => openSettings(false));
+  els.highlightDelete.addEventListener('click', async () => {
+    await deleteHighlight(state.workKey);
+    state.highlight = 0;
+    updateHighlightUI();
+    showToast('已删除高光');
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.highlights && state.workKey) loadHighlight();
   });
 
   els.subBtn.addEventListener('click', () => openSubtitlePanel(true));
@@ -414,7 +504,8 @@ function bind() {
     } else if (event.key === 'ArrowLeft') seekBy(-5);
     else if (event.key === 'ArrowRight') seekBy(5);
     else if (event.key === 'Escape') {
-      if (!els.subtitlePanel.hidden) openSubtitlePanel(false);
+      if (!els.settingsDrawer.hidden) openSettings(false);
+      else if (!els.subtitlePanel.hidden) openSubtitlePanel(false);
       else closeTab();
     } else if (event.key === 'f') els.fullBtn.click();
   });
@@ -432,6 +523,8 @@ async function init() {
     return;
   }
   state.item = item;
+  state.workKey = workKeyOf(item) || item.id;
+  await loadHighlight();
   els.title.textContent = item.title || item.url;
   if (item.cover) els.posterImg.src = item.cover;
   await start();
