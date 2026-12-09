@@ -25,6 +25,10 @@
     </header>
 
     <button type="button" class="center-play" id="centerPlay" aria-label="播放或暂停">▶</button>
+    <div class="seek-loading" id="seekLoading" hidden>
+      <div class="seek-spinner"></div>
+      <span id="seekLoadingLabel">缓冲中…</span>
+    </div>
     <div class="sprite" id="sprite" hidden>
       <canvas id="spriteCanvas" width="176" height="99"></canvas>
       <span id="spriteTime">00:00</span>
@@ -36,6 +40,7 @@
         <div class="seek-buffered" id="buffered"></div>
         <div class="seek-played" id="played"></div>
         <div class="seek-highlight" id="seekHighlight" hidden title="高光时刻"></div>
+        <div class="seek-wait" id="seekWait" hidden></div>
         <div class="seek-thumb" id="seekThumb"></div>
       </div>
       <div class="control-row">
@@ -50,11 +55,14 @@
         <span class="grow"></span>
         <input type="range" id="volume" min="0" max="1" step="0.05" value="1" title="音量" aria-label="音量">
         <button type="button" class="text-btn" id="speedBtn" title="切换倍速">1.0×</button>
+        <button type="button" class="text-btn quality-btn" id="qualityBtn" title="选择画质" hidden>最高</button>
         <button type="button" class="text-btn" id="subBtn" title="字幕设置">字幕</button>
         <button type="button" class="text-btn" id="pipBtn" title="画中画">画中画</button>
         <button type="button" class="icon-btn" id="fullBtn" title="全屏">⛶</button>
       </div>
     </div>
+
+    <div class="quality-menu" id="qualityMenu" hidden></div>
 
     <div class="panel" id="subtitlePanel" hidden>
       <div class="panel-head">

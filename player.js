@@ -1,6 +1,7 @@
 import { createRefererLoader } from './player-loader.js';
 import { loadSubtitleFile, cueAt } from './player-subtitles.js';
 import { createSpritePreview, formatTime } from './player-sprite.js';
+import { buildQualityOptions, qualityLabel } from './player-quality.js';
 import { versionOf, workKeyOf } from './shared/versions.js';
 import { originPatternOf } from './shared/guard.js';
 import {
@@ -40,11 +41,16 @@ const els = {
   played: $('played'),
   seekThumb: $('seekThumb'),
   seekHighlight: $('seekHighlight'),
+  seekWait: $('seekWait'),
+  seekLoading: $('seekLoading'),
+  seekLoadingLabel: $('seekLoadingLabel'),
   highlightBtn: $('highlightBtn'),
   highlightTime: $('highlightTime'),
   toast: $('toast'),
   volume: $('volume'),
   speedBtn: $('speedBtn'),
+  qualityBtn: $('qualityBtn'),
+  qualityMenu: $('qualityMenu'),
   subBtn: $('subBtn'),
   pipBtn: $('pipBtn'),
   fullBtn: $('fullBtn'),
@@ -84,6 +90,10 @@ const state = {
   offset: 0,
   style: { size: 24, color: '#ffffff', bg: '#000000', alpha: 0.55, pos: 12, bold: false },
   speedIndex: 1,
+  qualities: [],
+  qualityIndex: -1,
+  seekPending: false,
+  seekTimer: 0,
   dragging: false,
   idleTimer: 0,
   busy: false,
@@ -105,6 +115,88 @@ function showToast(text) {
   els.toast.hidden = false;
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => { els.toast.hidden = true; }, 2200);
+}
+
+function showSeekLoading(target) {
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  state.seekPending = true;
+  els.seekLoadingLabel.textContent = '缓冲中…';
+  els.seekLoading.hidden = false;
+  if (duration > 0 && Number.isFinite(target)) {
+    els.seekWait.style.left = `${Math.max(0, Math.min(1, target / duration)) * 100}%`;
+    els.seekWait.hidden = false;
+  } else {
+    els.seekWait.hidden = true;
+  }
+  clearTimeout(state.seekTimer);
+  state.seekTimer = setTimeout(() => {
+    if (state.seekPending) els.seekLoadingLabel.textContent = '网络较慢，正在缓冲…';
+  }, 2500);
+}
+
+function hideSeekLoading() {
+  if (!state.seekPending) return;
+  state.seekPending = false;
+  clearTimeout(state.seekTimer);
+  els.seekLoading.hidden = true;
+  els.seekWait.hidden = true;
+}
+
+function seekTo(seconds) {
+  const duration = els.video.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const target = Math.max(0, Math.min(duration, Number(seconds) || 0));
+  if (Math.abs(target - els.video.currentTime) < 0.15) return;
+  showSeekLoading(target);
+  els.video.currentTime = target;
+  wake();
+}
+
+function renderQualityMenu() {
+  els.qualityMenu.textContent = '';
+  const options = [{ label: '自动', index: -1 }];
+  for (const option of state.qualities) options.push({ label: option.label, index: option.index });
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.index = String(option.index);
+    const selected = state.qualityIndex === option.index;
+    button.classList.toggle('selected', selected);
+    const label = document.createElement('span');
+    label.textContent = option.label;
+    const check = document.createElement('span');
+    check.className = 'check';
+    check.textContent = selected ? '✓' : '';
+    button.append(label, check);
+    els.qualityMenu.appendChild(button);
+  }
+}
+
+function applyQuality(index) {
+  const option = state.qualities.find((entry) => entry.index === index);
+  state.qualityIndex = option ? index : -1;
+  if (state.hls) state.hls.currentLevel = state.qualityIndex;
+  els.qualityBtn.textContent = qualityLabel(option);
+  els.qualityBtn.classList.toggle('active', !!option);
+  openQualityMenu(false);
+  renderQualityMenu();
+}
+
+function initQuality(levels) {
+  state.qualities = buildQualityOptions(levels);
+  const hasOptions = state.qualities.length > 0;
+  els.qualityBtn.hidden = !hasOptions;
+  els.qualityBtn.textContent = '自动';
+  els.qualityBtn.classList.remove('active');
+  openQualityMenu(false);
+  if (hasOptions) applyQuality(state.qualities[0].index);
+  else state.qualityIndex = -1;
+}
+
+function openQualityMenu(open) {
+  els.qualityMenu.hidden = !open;
+  if (open) renderQualityMenu();
+  wake();
 }
 
 function updateHighlightUI() {
@@ -134,7 +226,7 @@ async function loadHighlight() {
 function jumpToHighlight() {
   if (!(state.highlight > 0)) return;
   const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
-  els.video.currentTime = duration && state.highlight > duration ? duration : state.highlight;
+  seekTo(duration && state.highlight > duration ? duration : state.highlight);
   els.video.play().catch(() => {});
   wake();
 }
@@ -264,7 +356,9 @@ async function start() {
   if (state.busy) return;
   state.busy = true;
   hideError();
+  hideSeekLoading();
   destroyHls();
+  initQuality([]);
   setStatus('正在解析页面…');
   try {
     const response = await chrome.runtime.sendMessage({
@@ -318,6 +412,7 @@ async function start() {
         capLevelToPlayerSize: false,
       });
       hls.on(window.Hls.Events.ERROR, (_event, data) => {
+        if (data && data.fatal) hideSeekLoading();
         if (!data || !data.fatal) return;
         const extra = [];
         if (data.response && data.response.code) extra.push(`HTTP ${data.response.code}`);
@@ -327,7 +422,12 @@ async function start() {
         showError(new Error(`播放出错：${data.details || '未知错误'}${extra.length ? ` · ${extra.join(' · ')}` : ''}`));
       });
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        // 和安卓一致：档位从 master playlist 的实际分辨率读出来，默认锁最高档。
+        initQuality(hls.levels);
         els.video.play().catch(() => {});
+      });
+      hls.on(window.Hls.Events.LEVELS_UPDATED, () => {
+        if (!state.qualities.length) initQuality(hls.levels);
       });
       hls.loadSource(resolved.masterUrl);
       hls.attachMedia(els.video);
@@ -353,8 +453,7 @@ function togglePlay() {
 
 function seekBy(delta) {
   if (!Number.isFinite(els.video.duration)) return;
-  els.video.currentTime = Math.max(0, Math.min(els.video.duration, els.video.currentTime + delta));
-  wake();
+  seekTo(els.video.currentTime + delta);
 }
 
 function seekRatio(event) {
@@ -406,7 +505,10 @@ function bind() {
   els.video.addEventListener('loadedmetadata', updateTime);
   els.video.addEventListener('timeupdate', updateTime);
   els.video.addEventListener('progress', updateTime);
+  els.video.addEventListener('seeked', hideSeekLoading);
+  els.video.addEventListener('playing', hideSeekLoading);
   els.video.addEventListener('error', () => {
+    hideSeekLoading();
     if (state.ignoreVideoError) return;
     const code = els.video.error && els.video.error.code ? `（code ${els.video.error.code}）` : '';
     showError(new Error(`视频加载失败${code}`));
@@ -428,7 +530,7 @@ function bind() {
     if (!state.dragging) return;
     state.dragging = false;
     els.seek.classList.remove('dragging');
-    if (Number.isFinite(els.video.duration)) els.video.currentTime = seekRatio(event) * els.video.duration;
+    if (Number.isFinite(els.video.duration)) seekTo(seekRatio(event) * els.video.duration);
     if (state.sprite) state.sprite.hide();
   };
   els.seek.addEventListener('pointerup', endDrag);
@@ -450,6 +552,23 @@ function bind() {
     state.speedIndex = (state.speedIndex + 1) % SPEEDS.length;
     els.video.playbackRate = SPEEDS[state.speedIndex];
     els.speedBtn.textContent = `${SPEEDS[state.speedIndex].toFixed(2).replace(/0$/, '')}×`;
+  });
+
+  els.qualityBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openQualityMenu(els.qualityMenu.hidden);
+  });
+  els.qualityMenu.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-index]');
+    if (!button) return;
+    event.stopPropagation();
+    applyQuality(Number(button.dataset.index));
+    showToast(`画质已切换：${els.qualityBtn.textContent}`);
+  });
+  document.addEventListener('click', (event) => {
+    if (!els.qualityMenu.hidden && !els.qualityMenu.contains(event.target) && event.target !== els.qualityBtn) {
+      openQualityMenu(false);
+    }
   });
 
   els.fullBtn.addEventListener('click', () => {
@@ -570,7 +689,8 @@ function bind() {
     } else if (event.key === 'ArrowLeft') seekBy(-5);
     else if (event.key === 'ArrowRight') seekBy(5);
     else if (event.key === 'Escape') {
-      if (!els.settingsDrawer.hidden) openSettings(false);
+      if (!els.qualityMenu.hidden) openQualityMenu(false);
+      else if (!els.settingsDrawer.hidden) openSettings(false);
       else if (!els.subtitlePanel.hidden) openSubtitlePanel(false);
       else closeTab();
     } else if (event.key === 'f') els.fullBtn.click();
