@@ -1,6 +1,6 @@
 // 雪碧图预览：按播放时间从整张 seek 图里裁出对应帧，挂到进度条上方。
 
-export function createSpritePreview({ node, canvas, label, sprite, urlTemplate, referer }) {
+export function createSpritePreview({ node, canvas, label, sprite, urlTemplate }) {
   const cache = new Map();
   const context = canvas.getContext('2d');
 
@@ -14,12 +14,8 @@ export function createSpritePreview({ node, canvas, label, sprite, urlTemplate, 
     if (!url) return null;
     const task = (async () => {
       try {
-        const init = { credentials: 'omit' };
-        if (referer) {
-          init.referrer = referer;
-          init.referrerPolicy = 'unsafe-url';
-        }
-        const response = await fetch(url, init);
+        // 防盗链头由后台 DNR 规则按标签页改写，这里不再尝试设置 referrer。
+        const response = await fetch(url, { credentials: 'omit' });
         if (!response.ok) return null;
         return await createImageBitmap(await response.blob());
       } catch {

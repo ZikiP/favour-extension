@@ -1,7 +1,7 @@
-// hls.js 默认用 XHR，而浏览器禁止脚本自己设置 Referer 头。
-// 这个 loader 改用 fetch 的 referrer 选项把收藏页地址带给 CDN，
-// 解决 surrit.com 这类站点「不带 Referer 就 403」的问题。UA 全程用浏览器自己的，
-// 页面解析和分片请求保持一致，不会触发 CDN 的一致性校验。
+// hls.js 默认 XHR loader 的错误信息偏少，这里保留一个 fetch loader 用于播放诊断。
+// 注意：Referer/User-Agent 不能在这里设置——浏览器禁止脚本写这两个头，
+// fetch 的 referrer 选项对跨源 URL 也会被忽略。真正改写由后台的
+// declarativeNetRequest session 规则完成（见 background/playback-headers.js）。
 
 function makeStats() {
   return {
@@ -17,7 +17,7 @@ function makeStats() {
   };
 }
 
-export function createRefererLoader(referer) {
+export function createRefererLoader() {
   return class RefererLoader {
     constructor() {
       this.controller = null;
@@ -81,19 +81,13 @@ export function createRefererLoader(referer) {
       if (context.headers && typeof context.headers === 'object') {
         for (const [key, value] of Object.entries(context.headers)) headers.set(key, value);
       }
-      const init = {
+      fetch(context.url, {
         method: 'GET',
         headers,
         signal: this.controller.signal,
         credentials: 'omit',
         cache: 'default',
-      };
-      if (referer) {
-        init.referrer = referer;
-        init.referrerPolicy = 'unsafe-url';
-      }
-
-      fetch(context.url, init)
+      })
         .then((response) => {
           this.response = response;
           if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());

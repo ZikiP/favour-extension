@@ -203,7 +203,9 @@
 }
 ```
 
-没写 `playback` 时内置一条通用兜底规则（`host + UUID + playlist.m3u8/seek`），和安卓播放器默认规则一致。`refererMode` 支持 `page-origin`（默认）、`page-url`、`none`；拉流会带收藏页地址作 Referer，避免 CDN 防盗链 403。
+没写 `playback` 时内置一条通用兜底规则（`host + UUID + playlist.m3u8/seek`），和安卓播放器默认规则一致。`refererMode` 支持 `page-origin`（默认）、`page-url`、`none`。
+
+拉流的防盗链头由扩展的 `declarativeNetRequest` session 规则按播放器标签页注入 Referer 与解析规则里的 UA：浏览器禁止脚本直接写这两个头，`fetch` 的 `referrer` 选项对跨源地址也会被忽略。首次播放需要授予站点与 CDN 两个主机的访问权限；错误面板的「授权并重试」可以一次补齐。
 
 播放器支持播放/暂停、进度拖动、音量、倍速、全屏、画中画、本地字幕（srt/vtt/ass/ssa，可设偏移、字号、颜色、背景、位置、加粗）和雪碧图拖拽预览。hls.js 随扩展一起打包，不依赖外网；字幕只存在本机。
 

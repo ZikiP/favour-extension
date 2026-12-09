@@ -8,6 +8,7 @@ import { buildSyncBody, probeTargets, pushToTargets, retryDelayMinutes } from '.
 import { enrichActressAvatars } from './background/actress-avatars.js';
 import { setupBackupSchedule } from './background/backup-schedule.js';
 import { isDirectStream, playbackConfigOf, resolveStreamFromHtml, ruleForUrl } from './shared/stream-resolve.js';
+import { clearPlaybackHeaders, installPlaybackHeaders } from './background/playback-headers.js';
 
 const MANAGER_PATH = 'manager/manager.html';
 const NOTIFICATION_ID = 'favour-saved';
@@ -71,7 +72,10 @@ async function applySiteAssist(tab) {
   }
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => guardApplied.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  guardApplied.delete(tabId);
+  clearPlaybackHeaders(tabId);
+});
 
 // 守卫和角标都是动态注入的，需要该站点的常驻主机权限（activeTab 只在点击当下有效）。
 // 收藏时顺手申请一次，用户拒绝就静默跳过。
@@ -472,11 +476,32 @@ async function resolveForPlayer(rawUrl) {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message) return undefined;
   if (message.type === 'favour.resolve-stream') {
+    const tabId = _sender && _sender.tab ? _sender.tab.id : 0;
     resolveForPlayer(message.url)
-      .then((result) => sendResponse({ ok: true, result }))
+      .then(async (result) => {
+        const headers = await installPlaybackHeaders({
+          pageUrl: result.pageUrl,
+          streamUrl: result.masterUrl,
+          userAgent: result.userAgent,
+          tabId,
+        });
+        sendResponse({ ok: true, result, headers });
+      })
       .catch((error) =>
         sendResponse({ ok: false, error: error && error.message ? error.message : '解析失败' }),
       );
+    return true;
+  }
+  if (message.type === 'favour.install-playback-headers') {
+    const tabId = _sender && _sender.tab ? _sender.tab.id : 0;
+    installPlaybackHeaders({
+      pageUrl: message.pageUrl,
+      streamUrl: message.streamUrl,
+      userAgent: message.userAgent,
+      tabId,
+    })
+      .then((result) => sendResponse(result))
+      .catch(() => sendResponse({ ok: false, error: '设置播放请求头失败' }));
     return true;
   }
   if (message.type === 'favour.parse-url') {

@@ -291,6 +291,9 @@ async function start() {
         throw new Error(`还需要允许访问播放域名 ${host}。点错误面板的「授权并重试」即可。`);
       }
     }
+    if (response.headers && !response.headers.ok) {
+      throw new Error(response.headers.error || '无法设置播放请求头，CDN 可能拒绝拉流');
+    }
 
     els.title.textContent = resolved.title || state.item.title || new URL(state.item.url).host;
     els.versionLabel.textContent = versionOf(state.item).label || '';
@@ -302,13 +305,14 @@ async function start() {
       label: els.spriteTime,
       sprite: resolved.sprite,
       urlTemplate: resolved.spriteUrlTemplate,
-      referer: resolved.referer || resolved.pageUrl,
     });
 
     setStatus('正在载入视频…');
     if (window.Hls && window.Hls.isSupported()) {
       const hls = new window.Hls({
-        loader: createRefererLoader(resolved.referer || resolved.pageUrl),
+        // Referer/UA 由后台的 declarativeNetRequest session 规则按标签页改写，
+        // fetch 的 referrer 选项对跨源地址会被浏览器忽略，不能靠它带防盗链头。
+        loader: createRefererLoader(),
         enableWorker: true,
         maxBufferLength: 30,
         capLevelToPlayerSize: false,

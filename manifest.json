@@ -15,7 +15,9 @@
     "scripting",
     "activeTab",
     "notifications",
-    "contextMenus"
+    "contextMenus",
+    "declarativeNetRequest",
+    "declarativeNetRequestWithHostAccess"
   ],
   "optional_host_permissions": [
     "*://*/*"
