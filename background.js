@@ -411,6 +411,24 @@ async function resolveForPlayer(rawUrl) {
   const pageUrl = String(rawUrl || '').trim();
   if (!isWebUrl(pageUrl)) throw new Error('收藏地址不是有效的 http(s) 页面');
 
+  // service worker 跨站 fetch 必须有 host permission；缺权限时fetch会直接抛 Failed to fetch，
+  // 用户完全看不出原因。这里先检查，给可操作的提示。
+  const origin = originPatternOf(pageUrl);
+  if (chrome.permissions && origin) {
+    let granted = false;
+    try {
+      granted = await chrome.permissions.contains({ origins: [origin] });
+    } catch {
+      granted = false;
+    }
+    if (!granted) {
+      throw new Error(
+        `还没有 ${origin.replace('/*', '').replace(/^https?:\/\//, '')} 的访问权限。` +
+          '回到管理页再点一次播放，或在播放器错误面板点「授权并重试」。',
+      );
+    }
+  }
+
   if (isDirectStream(pageUrl)) {
     return {
       pageUrl,
@@ -438,7 +456,13 @@ async function resolveForPlayer(rawUrl) {
       credentials: 'include',
     });
   } catch (error) {
-    throw new Error(`请求页面失败：${error && error.message ? error.message : '网络错误'}`);
+    const detail = error && error.message ? error.message : '网络错误';
+    throw new Error(
+      `请求页面失败：${detail}` +
+        (/failed to fetch/i.test(detail)
+          ? '。多半是站点权限没给到，请在错误面板点「授权并重试」。'
+          : ''),
+    );
   }
   if (!response.ok) throw new Error(`页面返回 HTTP ${response.status}，可能需要先在浏览器里通过站点校验`);
   const html = await response.text();

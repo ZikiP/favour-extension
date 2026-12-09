@@ -2,6 +2,7 @@ import { createRefererLoader } from './player-loader.js';
 import { loadSubtitleFile, cueAt } from './player-subtitles.js';
 import { createSpritePreview, formatTime } from './player-sprite.js';
 import { versionOf, workKeyOf } from './shared/versions.js';
+import { originPatternOf } from './shared/guard.js';
 import {
   getHighlightRecord,
   setHighlight,
@@ -66,6 +67,7 @@ const els = {
   subDone: $('subDone'),
   error: $('error'),
   errorText: $('errorText'),
+  authRetryBtn: $('authRetryBtn'),
   copyError: $('copyError'),
   retryBtn: $('retryBtn'),
   errorOpen: $('errorOpen'),
@@ -500,6 +502,24 @@ function bind() {
     });
   }
 
+  els.authRetryBtn.addEventListener('click', async () => {
+    if (!state.item) return;
+    const origin = originPatternOf(state.item.url);
+    if (!origin || !chrome.permissions) {
+      showToast('当前页面无法申请站点权限');
+      return;
+    }
+    try {
+      const granted = await chrome.permissions.request({ origins: [origin] });
+      if (!granted) {
+        showToast('未获得站点权限，解析无法继续');
+        return;
+      }
+      start();
+    } catch {
+      showToast('申请权限失败，请回管理页再点一次播放');
+    }
+  });
   els.retryBtn.addEventListener('click', start);
   els.copyError.addEventListener('click', async () => {
     try {
