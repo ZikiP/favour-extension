@@ -2,7 +2,13 @@ import { createRefererLoader } from './player-loader.js';
 import { loadSubtitleFile, cueAt } from './player-subtitles.js';
 import { createSpritePreview, formatTime } from './player-sprite.js';
 import { versionOf, workKeyOf } from './shared/versions.js';
-import { getHighlight, setHighlight, deleteHighlight } from './player-highlights.js';
+import {
+  getHighlightRecord,
+  setHighlight,
+  deleteHighlight,
+  pushHighlight,
+  reconcileHighlight,
+} from './player-highlights.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -82,6 +88,7 @@ const state = {
   ignoreVideoError: false,
   workKey: '',
   highlight: 0,
+  highlightStamp: 0,
   toastTimer: 0,
 };
 
@@ -115,7 +122,9 @@ function updateHighlightUI() {
 }
 
 async function loadHighlight() {
-  state.highlight = await getHighlight(state.workKey);
+  const record = await getHighlightRecord(state.workKey);
+  state.highlight = record && record.at > 0 ? record.at : 0;
+  state.highlightStamp = record?.clientUpdatedAt || 0;
   updateHighlightUI();
 }
 
@@ -139,9 +148,17 @@ async function toggleHighlight() {
     showToast('先播放到想记的位置');
     return;
   }
-  state.highlight = await setHighlight(state.workKey, at);
+  const stamp = Date.now();
+  const record = await setHighlight(state.workKey, at, stamp);
+  state.highlight = record?.at || 0;
+  state.highlightStamp = stamp;
   updateHighlightUI();
-  showToast(`已记录高光 ${formatTime(state.highlight)}`);
+  const result = await pushHighlight(state.workKey, state.highlight, stamp);
+  showToast(
+    result.failed
+      ? `已记录高光 ${formatTime(state.highlight)}，同步失败`
+      : `已记录高光 ${formatTime(state.highlight)}`,
+  );
 }
 
 function openSettings(open) {
@@ -423,10 +440,13 @@ function bind() {
   els.settingsBtn.addEventListener('click', () => openSettings(true));
   els.settingsClose.addEventListener('click', () => openSettings(false));
   els.highlightDelete.addEventListener('click', async () => {
-    await deleteHighlight(state.workKey);
+    const stamp = Date.now();
+    await deleteHighlight(state.workKey, stamp);
     state.highlight = 0;
+    state.highlightStamp = stamp;
     updateHighlightUI();
-    showToast('已删除高光');
+    const result = await pushHighlight(state.workKey, 0, stamp);
+    showToast(result.failed ? '已删除高光，同步失败' : '已删除高光');
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.highlights && state.workKey) loadHighlight();
@@ -524,6 +544,7 @@ async function init() {
   }
   state.item = item;
   state.workKey = workKeyOf(item) || item.id;
+  await reconcileHighlight(state.workKey);
   await loadHighlight();
   els.title.textContent = item.title || item.url;
   if (item.cover) els.posterImg.src = item.cover;
