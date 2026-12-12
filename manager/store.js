@@ -18,7 +18,7 @@ export const state = {
   watched: false, // 只看未看
   genre: null, // 小写类型名
   series: null, // 小写系列名
-  sort: 'created', // created | opened | runtime
+  sort: 'created', // created | opened | runtime | released | plays
   page: 1,
   pages: 1,
   selecting: false,
@@ -42,7 +42,7 @@ export async function refresh() {
   state.actressMeta = normalizeActressMeta(data.actressMeta);
   const prefs = data.prefs && typeof data.prefs === 'object' ? data.prefs : {};
   if (['library', 'actresses', 'favorites', 'collections'].includes(prefs.view)) state.view = prefs.view;
-  if (['created', 'opened', 'runtime'].includes(prefs.sort)) state.sort = prefs.sort;
+  if (['created', 'opened', 'runtime', 'released', 'plays'].includes(prefs.sort)) state.sort = prefs.sort;
   if (merged) {
     try {
       await local.set({ items });
@@ -126,6 +126,7 @@ export function normalizeItems(raw) {
       favorite: entry.favorite === true,
       watched: entry.watched === true,
       lastOpenedAt: Number(entry.lastOpenedAt) || 0,
+      openCount: Number(entry.openCount) || 0,
       extras: Array.isArray(entry.extras)
         ? entry.extras
             .filter((extra) => extra && typeof extra.value === 'string' && extra.value.trim())
@@ -233,6 +234,7 @@ export async function upsert({ id, url, title, tags, extras = [], cover = '', so
     favorite: false,
     watched: false,
     lastOpenedAt: 0,
+    openCount: 0,
     extras: Array.isArray(extras) ? extras : [],
     cover: cover || '',
     source: source || null,

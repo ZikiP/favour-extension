@@ -24,7 +24,7 @@ export async function launchPlayer(item) {
     toast('需要允许访问该站点才能解析播放地址，请在授权弹窗中允许后重试', { tone: 'error', duration: 6000 });
     return;
   }
-  await markOpened(item);
+  await markOpened(item, { played: true });
   const url = `${chrome.runtime.getURL('player.html')}?itemId=${encodeURIComponent(item.id)}`;
   await chrome.tabs.create({ url, active: true });
 }

@@ -18,11 +18,21 @@ export async function openPrivate(url) {
   }
 }
 
-// 记录「最近打开」，原网页与网页播放器共用
-export async function markOpened(item) {
+// 记录「最近打开」，原网页与网页播放器共用。
+// played=true 时同时给播放次数 +1，并记入待推增量队列（只有点「播放」才传）。
+export async function markOpened(item, { played = false } = {}) {
   if (!item) return;
-  const opened = { ...item, lastOpenedAt: Date.now() };
+  const opened = {
+    ...item,
+    lastOpenedAt: Date.now(),
+    openCount: (Number(item.openCount) || 0) + (played ? 1 : 0),
+  };
   await keep(state.items.map((entry) => (entry.id === item.id ? opened : entry)));
+  if (played) {
+    const { playCountQueue = {} } = await local.get('playCountQueue');
+    playCountQueue[item.id] = (Number(playCountQueue[item.id]) || 0) + 1;
+    await local.set({ playCountQueue });
+  }
   render();
 }
 

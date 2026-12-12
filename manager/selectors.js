@@ -157,6 +157,22 @@ export function sortItems(items) {
     sorted.sort(
       (a, b) => (seconds.get(b.id) || 0) - (seconds.get(a.id) || 0) || b.createdAt - a.createdAt,
     );
+  } else if (state.sort === 'released') {
+    const dates = new Map(
+      sorted.map((item) => [item.id, extraValue(item, 'releaseDate')]),
+    );
+    sorted.sort((a, b) => {
+      const left = dates.get(a.id) || '';
+      const right = dates.get(b.id) || '';
+      if (!left && !right) return b.createdAt - a.createdAt;
+      if (!left) return 1;
+      if (!right) return -1;
+      return right.localeCompare(left) || b.createdAt - a.createdAt;
+    });
+  } else if (state.sort === 'plays') {
+    sorted.sort(
+      (a, b) => (Number(b.openCount) || 0) - (Number(a.openCount) || 0) || b.createdAt - a.createdAt,
+    );
   } else {
     sorted.sort((a, b) => b.createdAt - a.createdAt);
   }

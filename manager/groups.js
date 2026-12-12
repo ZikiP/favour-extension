@@ -55,6 +55,9 @@ function build({ key, items }) {
     createdAt: Math.min(...versions.map((entry) => Number(entry.createdAt) || 0)),
     updatedAt: Math.max(...versions.map((entry) => Number(entry.updatedAt) || 0)),
     lastOpenedAt: Math.max(...versions.map((entry) => Number(entry.lastOpenedAt) || 0)),
+    // 发行日期取首选版本；播放次数按各版本相加，和喜爱/已看的聚合口径一致
+    releaseDate: extraValue(primary, 'releaseDate'),
+    openCount: versions.reduce((sum, entry) => sum + (Number(entry.openCount) || 0), 0),
   };
 }
 
@@ -86,6 +89,18 @@ export function sortGroups(groups, sort = state.sort) {
     );
   } else if (sort === 'runtime') {
     list.sort((a, b) => (b.runtime || 0) - (a.runtime || 0) || b.createdAt - a.createdAt);
+  } else if (sort === 'released') {
+    // 无发行日期的作品沉底，内部再按收录时间排
+    list.sort((a, b) => {
+      const left = a.releaseDate || '';
+      const right = b.releaseDate || '';
+      if (!left && !right) return b.createdAt - a.createdAt;
+      if (!left) return 1;
+      if (!right) return -1;
+      return right.localeCompare(left) || b.createdAt - a.createdAt;
+    });
+  } else if (sort === 'plays') {
+    list.sort((a, b) => b.openCount - a.openCount || b.createdAt - a.createdAt);
   } else {
     list.sort((a, b) => b.createdAt - a.createdAt);
   }

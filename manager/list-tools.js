@@ -43,7 +43,7 @@ export function renderListTools() {
 }
 
 export function setSort(value) {
-  if (!['created', 'opened', 'runtime'].includes(value)) return;
+  if (!['created', 'opened', 'runtime', 'released', 'plays'].includes(value)) return;
   state.sort = value;
   state.page = 1;
   savePrefs();

@@ -61,6 +61,7 @@ function itemFromRaw(raw, url) {
     favorite: raw.favorite === true,
     watched: raw.watched === true,
     lastOpenedAt: Number(raw.lastOpenedAt) || 0,
+    openCount: Number(raw.openCount) || 0,
     extras,
     cover,
     source,

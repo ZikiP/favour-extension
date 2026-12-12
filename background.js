@@ -4,7 +4,14 @@ import { badgeConfigOf, injectBadges } from './shared/badges.js';
 import { badgeStatuses } from './shared/badge-index.js';
 import { codeOfItem, parseCode } from './shared/versions.js';
 import { readSyncTargets } from './shared/sync-targets.js';
-import { buildSyncBody, probeTargets, pushToTargets, retryDelayMinutes } from './background/phone-sync.js';
+import {
+  buildSyncBody,
+  probeTargets,
+  pullPlayCounts,
+  pushPlayCounts,
+  pushToTargets,
+  retryDelayMinutes,
+} from './background/phone-sync.js';
 import { enrichActressAvatars } from './background/actress-avatars.js';
 import { setupBackupSchedule } from './background/backup-schedule.js';
 import { isDirectStream, playbackConfigOf, resolveStreamFromHtml, ruleForUrl } from './shared/stream-resolve.js';
@@ -180,6 +187,7 @@ async function quickSave(tab) {
     favorite: Boolean(existing && existing.favorite),
     watched: Boolean(existing && existing.watched),
     lastOpenedAt: existing && existing.lastOpenedAt ? existing.lastOpenedAt : 0,
+    openCount: Number(existing && existing.openCount) || 0,
     extras: extras.length
       ? extras
       : existing && Array.isArray(existing.extras)
@@ -297,6 +305,20 @@ async function runSync() {
     targets,
     buildSyncBody(items, { actressAvatars, actressMeta }),
   );
+
+  // 播放次数走增量 PATCH，不放进全量快照：扩展本地的旧值会覆盖手机端刚加的次数。
+  // 只有所有目标都确认的 id 才出队，失败留着由重试闹钟补推。
+  const { playCountQueue = {} } = await chrome.storage.local.get('playCountQueue');
+  const counts = await pushPlayCounts(targets, playCountQueue);
+  if (counts.syncedIds.length) {
+    const remaining = { ...playCountQueue };
+    for (const id of counts.syncedIds) delete remaining[id];
+    await chrome.storage.local.set({ playCountQueue: remaining });
+  }
+  if (!counts.ok && counts.error) {
+    status.ok = false;
+    status.error = [status.error, counts.error].filter(Boolean).join('；');
+  }
   await writeSyncStatus(status);
   return status;
 }
@@ -520,6 +542,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     syncNow()
       .then((result) => sendResponse(result))
       .catch(() => sendResponse({ ok: false, error: '同步失败' }));
+    return true;
+  }
+  if (message.type === 'favour.play-counts') {
+    readConfiguredTargets()
+      .then((targets) => pullPlayCounts(targets))
+      .then((result) => sendResponse(result))
+      .catch(() => sendResponse({ ok: false, counts: {}, error: '读取播放次数失败' }));
     return true;
   }
   if (message.type === 'favour.sync-test') {
