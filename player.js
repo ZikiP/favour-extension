@@ -11,6 +11,12 @@ import {
   pushHighlight,
   reconcileHighlight,
 } from './player-highlights.js';
+import {
+  getProgressRecord,
+  setProgress,
+  pushProgress,
+  reconcileProgress,
+} from './player-progress.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -102,6 +108,10 @@ const state = {
   mediaOrigin: '',
   highlight: 0,
   highlightStamp: 0,
+  resumeAt: 0,
+  resumeApplied: false,
+  progressStamp: 0,
+  progressTimer: 0,
   toastTimer: 0,
 };
 
@@ -150,6 +160,57 @@ function seekTo(seconds) {
   showSeekLoading(target);
   els.video.currentTime = target;
   wake();
+}
+
+// —— 跨设备续播进度 ——
+
+/** 当前进度是否值得续播：30 秒之后、结尾 30 秒之前。 */
+function resumable(position, duration) {
+  return duration > 0 && position >= 30 && position < duration - 30;
+}
+
+async function saveProgressNow() {
+  if (!state.workKey || !state.item) return;
+  const position = els.video.currentTime || 0;
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  if (!resumable(position, duration)) return;
+  const record = await setProgress(state.workKey, position, duration);
+  if (record) state.progressStamp = record.clientUpdatedAt;
+}
+
+async function pushProgressNow(forceStamp) {
+  if (!state.workKey || !state.item) return;
+  const position = els.video.currentTime || 0;
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  await pushProgress(state.workKey, position, duration, {
+    clientUpdatedAt: forceStamp || state.progressStamp || Date.now(),
+  });
+}
+
+/** 看完/从头播：推一条 position=0 让别的设备不再跳到旧进度。 */
+async function clearProgressRemote() {
+  if (!state.workKey) return;
+  const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
+  await pushProgress(state.workKey, 0, duration, { clientUpdatedAt: Date.now() });
+}
+
+function startProgressTimer() {
+  clearInterval(state.progressTimer);
+  state.progressTimer = setInterval(() => {
+    if (els.video.paused || els.video.ended) return;
+    saveProgressNow().then(() => pushProgressNow());
+  }, 20_000);
+}
+
+/** 视频元数据就绪后只跳一次，避免和用户的手动拖动打架。 */
+function applyResumeOnce() {
+  if (!state.resumeAt || state.resumeApplied) return;
+  const duration = els.video.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const target = Math.min(state.resumeAt, duration - 1);
+  if (target < 30) return;
+  state.resumeApplied = true;
+  seekTo(target);
 }
 
 function renderQualityMenu() {
@@ -332,6 +393,8 @@ function applySubtitleStyle() {
 }
 
 async function closeTab() {
+  clearInterval(state.progressTimer);
+  await saveProgressNow().then(() => pushProgressNow());
   try {
     const tab = await chrome.tabs.getCurrent();
     if (tab && tab.id != null) await chrome.tabs.remove(tab.id);
@@ -342,6 +405,8 @@ async function closeTab() {
 }
 
 function destroyHls() {
+  clearInterval(state.progressTimer);
+  state.resumeApplied = false;
   if (state.hls) {
     state.hls.destroy();
     state.hls = null;
@@ -501,8 +566,20 @@ function bind() {
     updatePlayButton();
     wake();
   });
-  els.video.addEventListener('pause', updatePlayButton);
-  els.video.addEventListener('loadedmetadata', updateTime);
+  els.video.addEventListener('pause', () => {
+    updatePlayButton();
+    saveProgressNow().then(() => pushProgressNow());
+  });
+  els.video.addEventListener('ended', () => {
+    clearProgressRemote();
+  });
+  els.video.addEventListener('loadedmetadata', () => {
+    updateTime();
+    applyResumeOnce();
+  });
+  els.video.addEventListener('play', () => {
+    startProgressTimer();
+  });
   els.video.addEventListener('timeupdate', updateTime);
   els.video.addEventListener('progress', updateTime);
   els.video.addEventListener('seeked', hideSeekLoading);
@@ -712,6 +789,10 @@ async function init() {
   state.workKey = workKeyOf(item) || item.id;
   await reconcileHighlight(state.workKey);
   await loadHighlight();
+  // 跨设备续播：拉远端进度，比本机新就跳过去；本机更新就补传。
+  const progress = await reconcileProgress(state.workKey);
+  state.resumeAt = progress && progress.position > 0 ? progress.position : 0;
+  state.progressStamp = progress?.clientUpdatedAt || 0;
   els.title.textContent = item.title || item.url;
   if (item.cover) els.posterImg.src = item.cover;
   await start();
