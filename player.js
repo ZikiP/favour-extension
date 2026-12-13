@@ -111,7 +111,6 @@ const state = {
   resumeAt: 0,
   resumeApplied: false,
   progressStamp: 0,
-  progressTimer: 0,
   toastTimer: 0,
 };
 
@@ -192,14 +191,6 @@ async function clearProgressRemote() {
   if (!state.workKey) return;
   const duration = Number.isFinite(els.video.duration) ? els.video.duration : 0;
   await pushProgress(state.workKey, 0, duration, { clientUpdatedAt: Date.now() });
-}
-
-function startProgressTimer() {
-  clearInterval(state.progressTimer);
-  state.progressTimer = setInterval(() => {
-    if (els.video.paused || els.video.ended) return;
-    saveProgressNow().then(() => pushProgressNow());
-  }, 20_000);
 }
 
 /** 视频元数据就绪后只跳一次，避免和用户的手动拖动打架。 */
@@ -393,7 +384,6 @@ function applySubtitleStyle() {
 }
 
 async function closeTab() {
-  clearInterval(state.progressTimer);
   await saveProgressNow().then(() => pushProgressNow());
   try {
     const tab = await chrome.tabs.getCurrent();
@@ -405,7 +395,6 @@ async function closeTab() {
 }
 
 function destroyHls() {
-  clearInterval(state.progressTimer);
   state.resumeApplied = false;
   if (state.hls) {
     state.hls.destroy();
@@ -566,6 +555,7 @@ function bind() {
     updatePlayButton();
     wake();
   });
+  // 暂停/切走/关闭是推送进度的合适时机，取代原先每 20 秒的定时轮询。
   els.video.addEventListener('pause', () => {
     updatePlayButton();
     saveProgressNow().then(() => pushProgressNow());
@@ -577,8 +567,11 @@ function bind() {
     updateTime();
     applyResumeOnce();
   });
-  els.video.addEventListener('play', () => {
-    startProgressTimer();
+  // 切到后台标签页也推一次（pause 不一定触发，比如只切标签不暂停）
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && !els.video.paused) {
+      saveProgressNow().then(() => pushProgressNow());
+    }
   });
   els.video.addEventListener('timeupdate', updateTime);
   els.video.addEventListener('progress', updateTime);
